@@ -23,11 +23,12 @@ A Beautiful TUI for searching and downloading/playing videos from YouTube and ot
 - Browse channel videos with `/channel @username`
 - Find channels with `/channels <query>`
 - Browse and download playlist videos with `/playlist <id>`
-- Pick from available video/audio formats with quality indicators
+- Pick from available video/audio formats with quality indicators, and download or watch in your chosen player
 - Select multiple videos and download them in one batch
 - Resume unfinished downloads with `/resume`
 - Save videos for later with `/later`
-- Play videos with mpv without downloading using `/play <url>`
+- Play videos without downloading using `/play <url>`, `p` (watch), or `w` (choose from `mpv`, `vlc`, `ffplay`, or any custom player)
+- Switch default player at runtime with `/player <name>`
 - Persistent search history (navigate with ↑/↓)
 - Inline thumbnail previews in the terminal
 - Switch themes at runtime with `/theme <name>`
@@ -43,11 +44,9 @@ A Beautiful TUI for searching and downloading/playing videos from YouTube and ot
   - Installation: https://github.com/yt-dlp/yt-dlp#installation
 - **ffmpeg** - Required for full features
   - Installation: https://ffmpeg.org/download.html
-- **mpv** (optional) - For playing videos directly without downloading
-  - Installation: https://mpv.io/installation/
-- **ffplay** (optional, bundled with ffmpeg) - Fallback playback backend
-  - Used automatically when mpv is not installed
-  - Set `player: ffplay` in config to use it explicitly (see Configuration below)
+- **mpv / vlc / ffplay / any player** (optional) - For watching videos directly without downloading
+  - Supports `mpv` (recommended), `vlc`, `ffplay`, `iina`, `celluloid`, `smplayer`, `mplayer`, `mpc-hc`, `potplayer`, or any custom player command
+  - Press `w` in search results or format selection to pick a player, or set `player` in config / via `/player <name>`
 
 ### Installer Script (Linux/MacOS)
 
@@ -151,7 +150,7 @@ thumbnail_protocol: auto # Thumbnail protocol: kitty, sixel, iterm2, halfblocks,
 thumbnail_quality: max # Thumbnail quality: max, high, medium, low (optional, default: max)
 js_runtime: "" # JS runtime for yt-dlp: deno, node, bun, quickjs (optional)
 js_runtime_path: "" # Custom path to JS runtime executable (optional)
-player: mpv # Playback backend: mpv, ffplay (falls back to ffplay if mpv isn't installed)
+player: mpv # Playback backend: mpv, vlc, ffplay, iina, celluloid, smplayer, mplayer, or any custom command/path
 background_playback: false # Keep player running when leaving the player view (background playback)
 check_for_updates: true # Check for new releases in the TUI (banner)
 ```

@@ -2,6 +2,7 @@ package formatlist
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"charm.land/bubbles/v2/list"
@@ -276,5 +277,124 @@ func TestFormatAutocomplete_KeepsSelectionWhenValueUnchanged(t *testing.T) {
 	m = updated
 	if m.Autocomplete.SelectedIdx != 1 {
 		t.Fatalf("after unrelated key: SelectedIdx = %d, want 1", m.Autocomplete.SelectedIdx)
+	}
+}
+
+func TestFormatListPPlaysSelectedVideoFormat(t *testing.T) {
+	setupModelTestEnv(t)
+
+	m := NewModel(testAppCtx(t))
+	m.URL = "https://www.youtube.com/watch?v=abc"
+	m.SelectedVideo = types.VideoItem{ID: "abc", VideoTitle: "Video A"}
+	m.SetFormats(
+		[]list.Item{types.FormatItem{FormatTitle: "1080p60 mp4", FormatValue: "137+140", Height: 1080}},
+		nil,
+		nil,
+		nil,
+	)
+	m.List.Select(0)
+
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'p'})
+	_ = updated
+
+	msg := cmdMsg(t, cmd)
+	got, ok := msg.(types.PlayVideoMsg)
+	if !ok {
+		t.Fatalf("cmd msg type = %T, want types.PlayVideoMsg", msg)
+	}
+	if got.FormatID != "137+140" || got.FormatLabel != "1080p60 mp4" || got.FormatHeight != 1080 {
+		t.Fatalf("unexpected PlayVideoMsg: %+v", got)
+	}
+}
+
+func TestFormatListWOpensPlayerPicker(t *testing.T) {
+	setupModelTestEnv(t)
+
+	m := NewModel(testAppCtx(t))
+	m.URL = "https://www.youtube.com/watch?v=abc"
+	m.SelectedVideo = types.VideoItem{ID: "abc", VideoTitle: "Video A"}
+	m.SetFormats(
+		[]list.Item{types.FormatItem{FormatTitle: "720p mp4", FormatValue: "136+140", Height: 720}},
+		nil,
+		nil,
+		nil,
+	)
+	m.List.Select(0)
+
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'w'})
+	_ = updated
+
+	msg := cmdMsg(t, cmd)
+	got, ok := msg.(types.OpenPlayerPickerMsg)
+	if !ok {
+		t.Fatalf("cmd msg type = %T, want types.OpenPlayerPickerMsg", msg)
+	}
+	if got.Origin != types.StateFormatList {
+		t.Fatalf("Origin = %q, want %q", got.Origin, types.StateFormatList)
+	}
+	if got.FormatID != "136+140" || got.FormatHeight != 720 {
+		t.Fatalf("unexpected OpenPlayerPickerMsg: %+v", got)
+	}
+}
+
+func TestFormatListCustomTabAltPAndAltW(t *testing.T) {
+	setupModelTestEnv(t)
+
+	m := NewModel(testAppCtx(t))
+	m.URL = "https://www.youtube.com/watch?v=abc"
+	m.SelectedVideo = types.VideoItem{ID: "abc", VideoTitle: "Video A"}
+	m.ActiveTab = FormatTabCustom
+	m.CustomInput.SetValue("bestvideo+bestaudio")
+
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModAlt})
+	m = updated
+	msg := cmdMsg(t, cmd)
+	play, ok := msg.(types.PlayVideoMsg)
+	if !ok || play.FormatID != "bestvideo+bestaudio" {
+		t.Fatalf("expected PlayVideoMsg with custom format, got %T (%+v)", msg, msg)
+	}
+
+	_, cmd = m.Update(tea.KeyPressMsg{Code: 'w', Mod: tea.ModAlt})
+	msg = cmdMsg(t, cmd)
+	picker, ok := msg.(types.OpenPlayerPickerMsg)
+	if !ok || picker.FormatID != "bestvideo+bestaudio" {
+		t.Fatalf("expected OpenPlayerPickerMsg with custom format, got %T (%+v)", msg, msg)
+	}
+}
+
+func TestFormatListThumbnailTabShowsToastOnWatch(t *testing.T) {
+	setupModelTestEnv(t)
+
+	m := NewModel(testAppCtx(t))
+	m.URL = "https://www.youtube.com/watch?v=abc"
+	m.SelectedVideo = types.VideoItem{ID: "abc", VideoTitle: "Video A"}
+	m.SetFormats(
+		nil,
+		nil,
+		[]list.Item{types.FormatItem{FormatTitle: "storyboard", FormatValue: "sb0"}},
+		nil,
+	)
+	m.ActiveTab = FormatTabThumbnail
+	m.updateListForTab()
+
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'p'})
+	msg := cmdMsg(t, cmd)
+	if _, ok := msg.(types.ShowToastMsg); !ok {
+		t.Fatalf("cmd msg type = %T, want types.ShowToastMsg", msg)
+	}
+}
+
+func TestFormatListActionBarVisibility(t *testing.T) {
+	setupModelTestEnv(t)
+
+	m := NewModel(testAppCtx(t))
+	m = m.HandleResize(120, 40)
+	if !strings.Contains(m.View(), "Watch") || !strings.Contains(m.View(), "Choose player") {
+		t.Fatalf("expected Watch and Choose player buttons in single-video view:\n%s", m.View())
+	}
+
+	m.IsQueue = true
+	if strings.Contains(m.View(), "Choose player") {
+		t.Fatalf("did not expect Choose player button in queue view:\n%s", m.View())
 	}
 }

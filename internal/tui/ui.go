@@ -13,6 +13,7 @@ import (
 	"github.com/xdagiz/xytz/internal/tui/models/formatlist"
 	"github.com/xdagiz/xytz/internal/tui/models/laterlist"
 	"github.com/xdagiz/xytz/internal/tui/models/player"
+	"github.com/xdagiz/xytz/internal/tui/models/playerpicker"
 	"github.com/xdagiz/xytz/internal/tui/models/playlistlist"
 	"github.com/xdagiz/xytz/internal/tui/models/playlistopts"
 	"github.com/xdagiz/xytz/internal/tui/models/resumelist"
@@ -42,6 +43,7 @@ type Model struct {
 	formatlist       formatlist.Model
 	download         download.Model
 	player           player.Model
+	playerPicker     playerpicker.Model
 	playlistOpts     playlistopts.Model
 	spotifyTrack     spotifytrack.Model
 	spotifyAlbumList spotifyalbumlist.Model
@@ -98,6 +100,7 @@ func NewModel(appCtx *ctx.AppContext, opts ...ModelOption) *Model {
 		formatlist:       formatlist.NewModel(appCtx),
 		download:         download.NewModel(appCtx),
 		player:           player.NewModel(appCtx),
+		playerPicker:     playerpicker.NewModel(appCtx),
 		playlistOpts:     playlistopts.NewModel(appCtx),
 		spotifyTrack:     spotifytrack.NewModel(appCtx),
 		spotifyAlbumList: spotifyalbumlist.NewModel(appCtx),
@@ -207,6 +210,7 @@ func (m *Model) applyThemeToSubmodels() {
 	m.playlistlist.ApplyTheme()
 	m.formatlist.ApplyTheme()
 	m.download.ApplyTheme()
+	m.playerPicker.ApplyTheme()
 	m.spotifyAlbumList.ApplyTheme()
 	m.spotifyDownload.ApplyTheme()
 }

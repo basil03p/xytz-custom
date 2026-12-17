@@ -69,8 +69,9 @@ func NewHelpModel(st styles.Styles) HelpModel {
 			{
 				Title: "usage",
 				Content: ` - Search for a video or paste URL
- - Select a video from results to choose format
- - Choose a download format and start download
+ - Select a video from results to choose format/resolution
+ - In results or formats: enter downloads, p watches, w chooses player
+ - Set default player anytime with /player <name>
  - Press ctrl+c to quit anytime`,
 			},
 		},

@@ -22,6 +22,7 @@ const (
 	StateResumeList       State = "resume_list"
 	StateLaterList        State = "later_list"
 	StateVideoPlaying     State = "video_playing"
+	StatePlayerPicker     State = "player_picker"
 	StatePlaylistOpts     State = "playlist_opts"
 	StateSpotifyTrack     State = "spotify_track"
 	StateSpotifyAlbumList State = "spotify_album_list"
@@ -37,7 +38,24 @@ type PlayVideoMsg struct {
 	IsPlayerExit  bool
 	SelectedVideo VideoItem
 	URL           string
+	FormatID      string
+	FormatLabel   string
+	FormatHeight  int
+	Player        string
 	ErrMsg        string
+}
+
+type OpenPlayerPickerMsg struct {
+	SelectedVideo VideoItem
+	URL           string
+	FormatID      string
+	FormatLabel   string
+	FormatHeight  int
+	Origin        State
+}
+
+type SetPlayerMsg struct {
+	Name string
 }
 
 type VideoItem struct {

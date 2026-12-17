@@ -16,6 +16,9 @@ type KeyMap struct {
 	HasQueueError       bool
 	SelectedVideosCount int
 	PauseSupported      bool
+	IsQueueFormat       bool
+	IsCustomFormatTab   bool
+	IsThumbnailTab      bool
 
 	Up   key.Binding
 	Down key.Binding
@@ -41,12 +44,16 @@ type KeyMap struct {
 	DeleteItem    key.Binding
 	SaveForLater  key.Binding
 
-	PlayVideo    key.Binding
-	Download     key.Binding
-	SelectToggle key.Binding
-	SelectAll    key.Binding
-	DownloadAll  key.Binding
-	GoToChannel  key.Binding
+	PlayVideo        key.Binding
+	WatchWith        key.Binding
+	FormatPlayCustom key.Binding
+	WatchWithCustom  key.Binding
+	SetDefaultPlayer key.Binding
+	Download         key.Binding
+	SelectToggle     key.Binding
+	SelectAll        key.Binding
+	DownloadAll      key.Binding
+	GoToChannel      key.Binding
 
 	FormatEnter key.Binding
 
@@ -87,7 +94,7 @@ func (k *KeyMap) ShortHelp() []key.Binding {
 			return []key.Binding{k.QuitCtrlC, k.Download, k.Back}
 		}
 		return []key.Binding{
-			k.QuitCtrlC, k.Back, k.PlayVideo, k.Download,
+			k.QuitCtrlC, k.Back, k.PlayVideo, k.WatchWith, k.Download,
 			k.SelectToggle, k.SelectAll, k.DownloadAll,
 			k.GoToChannel, k.CopyURL, k.SaveForLater,
 		}
@@ -96,8 +103,23 @@ func (k *KeyMap) ShortHelp() []key.Binding {
 		if k.HasError {
 			return []key.Binding{k.QuitCtrlC, k.Back}
 		}
+		if k.IsQueueFormat {
+			return []key.Binding{
+				k.QuitCtrlC, k.Back, k.FormatEnter, k.TabNext, k.CopyURL, k.SaveForLater,
+			}
+		}
+		if k.IsCustomFormatTab {
+			return []key.Binding{
+				k.QuitCtrlC, k.Back, k.FormatEnter, k.FormatPlayCustom, k.WatchWithCustom, k.TabNext, k.CopyURL, k.SaveForLater,
+			}
+		}
+		if k.IsThumbnailTab {
+			return []key.Binding{
+				k.QuitCtrlC, k.Back, k.FormatEnter, k.TabNext, k.CopyURL, k.SaveForLater,
+			}
+		}
 		return []key.Binding{
-			k.QuitCtrlC, k.Back, k.FormatEnter, k.TabNext, k.CopyURL, k.SaveForLater,
+			k.QuitCtrlC, k.Back, k.FormatEnter, k.PlayVideo, k.WatchWith, k.TabNext, k.CopyURL, k.SaveForLater,
 		}
 
 	case types.StateChannelList:
@@ -133,6 +155,9 @@ func (k *KeyMap) ShortHelp() []key.Binding {
 	case types.StateVideoPlaying:
 		return []key.Binding{k.QuitCtrlC, k.Back}
 
+	case types.StatePlayerPicker:
+		return []key.Binding{k.QuitCtrlC, k.Back, k.Up, k.Down, k.Enter, k.SetDefaultPlayer}
+
 	case types.StateSpotifyTrack:
 		return []key.Binding{k.QuitCtrlC, k.Back, k.SpotifyDownload}
 
@@ -165,7 +190,7 @@ func (k *KeyMap) FullHelp() [][]key.Binding {
 	switch k.CurrentState {
 	case types.StateVideoList:
 		sections = append(sections, []key.Binding{
-			k.PlayVideo, k.Download, k.SelectToggle, k.SelectAll,
+			k.PlayVideo, k.WatchWith, k.Download, k.SelectToggle, k.SelectAll,
 			k.DownloadAll, k.GoToChannel, k.CopyURL, k.SaveForLater,
 			k.Back, k.Quit,
 		})
@@ -177,9 +202,26 @@ func (k *KeyMap) FullHelp() [][]key.Binding {
 		})
 
 	case types.StateFormatList:
+		if k.IsQueueFormat || k.IsThumbnailTab {
+			sections = append(sections, []key.Binding{
+				k.FormatEnter, k.TabNext, k.CopyURL, k.SaveForLater,
+				k.Back, k.Quit,
+			})
+		} else if k.IsCustomFormatTab {
+			sections = append(sections, []key.Binding{
+				k.FormatEnter, k.FormatPlayCustom, k.WatchWithCustom, k.TabNext, k.CopyURL, k.SaveForLater,
+				k.Back, k.Quit,
+			})
+		} else {
+			sections = append(sections, []key.Binding{
+				k.FormatEnter, k.PlayVideo, k.WatchWith, k.TabNext, k.CopyURL, k.SaveForLater,
+				k.Back, k.Quit,
+			})
+		}
+
+	case types.StatePlayerPicker:
 		sections = append(sections, []key.Binding{
-			k.FormatEnter, k.TabNext, k.CopyURL, k.SaveForLater,
-			k.Back, k.Quit,
+			k.Enter, k.SetDefaultPlayer, k.Back, k.Quit,
 		})
 
 	default:
@@ -219,14 +261,18 @@ var Keys = &KeyMap{
 	DeleteItem:    key.NewBinding(key.WithKeys("delete", "ctrl+d"), key.WithHelp("delete", "delete item")),
 	SaveForLater:  key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "save for later")),
 
-	PlayVideo:    key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "play")),
-	Download:     key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "download")),
-	SelectToggle: key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "toggle selection")),
-	SelectAll:    key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "select all")),
-	DownloadAll:  key.NewBinding(key.WithKeys("ctrl+d"), key.WithHelp("ctrl+d", "download all")),
-	GoToChannel:  key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "go to channel")),
+	PlayVideo:        key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "watch")),
+	WatchWith:        key.NewBinding(key.WithKeys("w"), key.WithHelp("w", "player...")),
+	FormatPlayCustom: key.NewBinding(key.WithKeys("alt+p"), key.WithHelp("alt+p", "watch")),
+	WatchWithCustom:  key.NewBinding(key.WithKeys("alt+w"), key.WithHelp("alt+w", "player...")),
+	SetDefaultPlayer: key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "set default")),
+	Download:         key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "download")),
+	SelectToggle:     key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "toggle selection")),
+	SelectAll:        key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "select all")),
+	DownloadAll:      key.NewBinding(key.WithKeys("ctrl+d"), key.WithHelp("ctrl+d", "download all")),
+	GoToChannel:      key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "go to channel")),
 
-	FormatEnter: key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "select")),
+	FormatEnter: key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "download")),
 
 	Pause:  key.NewBinding(key.WithKeys("p", "space"), key.WithHelp("p/space", "pause/resume")),
 	Skip:   key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "skip")),

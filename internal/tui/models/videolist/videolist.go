@@ -270,6 +270,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		case key.Matches(msg, keys.Keys.PlayVideo):
 			return m.handlePlayVideo()
 
+		case key.Matches(msg, keys.Keys.WatchWith):
+			return m.handleWatchWith()
+
 		case key.Matches(msg, keys.Keys.GoToChannel):
 			if m.ErrMsg == "" {
 				return m.handleGoToChannel()
@@ -442,6 +445,25 @@ func (m Model) handlePlayVideo() (Model, tea.Cmd) {
 
 	return m, func() tea.Msg {
 		return types.PlayVideoMsg{SelectedVideo: video, URL: medialink.ResolveVideoItemURL(video)}
+	}
+}
+
+func (m Model) handleWatchWith() (Model, tea.Cmd) {
+	if m.ErrMsg != "" || len(m.List.Items()) == 0 {
+		return m, nil
+	}
+
+	video, ok := m.SelectedVideo()
+	if !ok || video.ID == "" {
+		return m, nil
+	}
+
+	return m, func() tea.Msg {
+		return types.OpenPlayerPickerMsg{
+			SelectedVideo: video,
+			URL:           medialink.ResolveVideoItemURL(video),
+			Origin:        types.StateVideoList,
+		}
 	}
 }
 

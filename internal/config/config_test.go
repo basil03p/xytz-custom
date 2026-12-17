@@ -288,7 +288,7 @@ func TestValidate_ThumbnailProtocol(t *testing.T) {
 }
 
 func TestValidate_Player(t *testing.T) {
-	validPlayers := []string{"mpv", "ffplay"}
+	validPlayers := []string{"mpv", "ffplay", "vlc", "iina", "celluloid", "smplayer", "mplayer", "mpc-hc", "mpc-be", "potplayer", "/usr/bin/my-player --fs"}
 	for _, p := range validPlayers {
 		cfg := GetDefault()
 		cfg.Player = p
@@ -297,20 +297,24 @@ func TestValidate_Player(t *testing.T) {
 		}
 	}
 
+	// Case normalization: known players should be normalized to lowercase
 	cfg := GetDefault()
-	cfg.Player = "vlc"
-	if err := cfg.validate(); err == nil {
-		t.Fatal("expected error for invalid player")
-	}
-
-	// Case normalization: mixed case should be normalized to lowercase
-	cfg = GetDefault()
 	cfg.Player = "FFplay"
 	if err := cfg.validate(); err != nil {
 		t.Errorf("player %q should be valid, got error: %v", "FFplay", err)
 	}
 	if cfg.Player != "ffplay" {
 		t.Errorf("player should be normalized to lowercase, got %q", cfg.Player)
+	}
+
+	// Custom paths/commands keep their casing while trimming whitespace
+	cfg = GetDefault()
+	cfg.Player = " /opt/CustomPlayer/bin/Play --Flag "
+	if err := cfg.validate(); err != nil {
+		t.Errorf("custom player should be valid, got error: %v", err)
+	}
+	if cfg.Player != "/opt/CustomPlayer/bin/Play --Flag" {
+		t.Errorf("custom player = %q, want trimmed original casing", cfg.Player)
 	}
 }
 

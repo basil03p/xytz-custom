@@ -416,3 +416,37 @@ func TestSearchModelKeepsInputOnValidationErrors(t *testing.T) {
 		t.Fatalf("input wiped on validation error: %q", m.Input.Value())
 	}
 }
+
+func TestSearchModelSlashPlayerOpensAutocompleteAndSetsPlayer(t *testing.T) {
+	setupModelTestEnv(t)
+
+	m := NewModel(testAppCtx(t))
+	m.Input.SetValue("/player")
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated
+
+	if cmd != nil {
+		t.Fatalf("expected nil cmd when opening /player autocomplete")
+	}
+	if !m.Autocomplete.Visible || !m.Autocomplete.PlayerMode {
+		t.Fatalf("expected player autocomplete mode to be visible")
+	}
+	if m.Input.Value() != "/player " {
+		t.Fatalf("Input.Value() = %q, want '/player '", m.Input.Value())
+	}
+
+	m.Autocomplete.Hide()
+	m.Input.SetValue("/player mpv --fs")
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	msgs := cmdMsgs(t, cmd)
+	if len(msgs) != 1 {
+		t.Fatalf("got %d msgs, want 1", len(msgs))
+	}
+	setMsg, ok := msgs[0].(types.SetPlayerMsg)
+	if !ok {
+		t.Fatalf("msg type = %T, want types.SetPlayerMsg", msgs[0])
+	}
+	if setMsg.Name != "mpv --fs" {
+		t.Fatalf("SetPlayerMsg.Name = %q, want %q", setMsg.Name, "mpv --fs")
+	}
+}

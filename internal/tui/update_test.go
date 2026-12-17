@@ -1474,3 +1474,75 @@ func TestQueueLifecycleSkipMidQueueThenLateResult(t *testing.T) {
 		t.Fatalf("item 2 disturbed by late result: %q", m.download.QueueItems[1].Status)
 	}
 }
+
+func TestOpenPlayerPickerAndBackToFormatList(t *testing.T) {
+	m := newAppTeaModel(t, func(m *Model) {
+		m.State = types.StateFormatList
+	})
+
+	updated, _ := m.Update(types.OpenPlayerPickerMsg{
+		SelectedVideo: makeVideo("vid1", "Video One"),
+		URL:           "https://www.youtube.com/watch?v=vid1",
+		FormatID:      "137+140",
+		FormatLabel:   "1080p60 mp4",
+		FormatHeight:  1080,
+		Origin:        types.StateFormatList,
+	})
+	m = updated.(*Model)
+
+	if m.State != types.StatePlayerPicker {
+		t.Fatalf("m.State = %q, want %q", m.State, types.StatePlayerPicker)
+	}
+
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	m = updated.(*Model)
+	if cmd == nil {
+		t.Fatal("expected goBack cmd on Esc")
+	}
+
+	updated, _ = m.Update(cmd())
+	m = updated.(*Model)
+	if m.State != types.StateFormatList {
+		t.Fatalf("m.State = %q, want %q", m.State, types.StateFormatList)
+	}
+}
+
+func TestSetPlayerMsgUpdatesConfigAndDisk(t *testing.T) {
+	m := newAppTeaModel(t, nil)
+
+	updated, cmd := m.Update(types.SetPlayerMsg{Name: "VLC"})
+	m = updated.(*Model)
+	if m.Ctx.Config.Player != "vlc" {
+		t.Fatalf("Config.Player = %q, want vlc", m.Ctx.Config.Player)
+	}
+	if cmd == nil {
+		t.Fatal("expected config save cmd")
+	}
+	msg := cmd()
+	toast, ok := msg.(types.ShowToastMsg)
+	if !ok || !strings.Contains(toast.Message, "vlc") {
+		t.Fatalf("unexpected cmd msg: %T (%+v)", msg, msg)
+	}
+}
+
+func TestPlayVideoErrorInPlayerPickerStaysInPicker(t *testing.T) {
+	m := newAppTeaModel(t, func(m *Model) {
+		m.State = types.StatePlayerPicker
+		m.playerPicker.Open(types.OpenPlayerPickerMsg{
+			SelectedVideo: makeVideo("vid1", "Video One"),
+			Origin:        types.StateFormatList,
+		})
+	})
+
+	updated, cmd := m.Update(types.PlayVideoMsg{ErrMsg: "Failed to play video with vlc: executable not found"})
+	m = updated.(*Model)
+	if m.State != types.StatePlayerPicker {
+		t.Fatalf("m.State = %q, want %q", m.State, types.StatePlayerPicker)
+	}
+	if cmd == nil {
+		t.Fatal("expected error toast cmd")
+	}
+	if toast, ok := cmd().(types.ShowToastMsg); !ok || !strings.Contains(toast.Message, "vlc") {
+		t.Fatalf("expected ShowToastMsg mentioning vlc, got %+v", cmd())
+	}
+}

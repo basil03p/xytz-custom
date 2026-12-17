@@ -560,6 +560,9 @@ func (m *Model) executeSlashCommand(slashCmd, query, args string) tea.Cmd {
 	if slashCmd == "theme" {
 		return m.executeThemeCommand(args)
 	}
+	if slashCmd == "player" {
+		return m.executePlayerCommand(args)
+	}
 
 	for _, spec := range commandSpecs() {
 		if spec.name != slashCmd {
@@ -634,6 +637,28 @@ func (m *Model) executeThemeCommand(args string) tea.Cmd {
 	return func() tea.Msg { return SetThemeMsg{Name: args} }
 }
 
+func (m *Model) configuredPlayer() string {
+	if m.ctx != nil && m.ctx.Config != nil {
+		return m.ctx.Config.Player
+	}
+	return ""
+}
+
+func (m *Model) executePlayerCommand(args string) tea.Cmd {
+	if strings.TrimSpace(args) == "" {
+		m.Input.SetValue("/player ")
+		m.Input.CursorEnd()
+		m.Autocomplete.Hide()
+		m.Autocomplete.ShowPlayers("", m.configuredPlayer())
+		m.syncNativeGhost()
+		return nil
+	}
+
+	m.Input.SetValue("")
+	m.ErrMsg = ""
+	return func() tea.Msg { return types.SetPlayerMsg{Name: strings.TrimSpace(args)} }
+}
+
 func saveHistoryCmd(query string) tea.Cmd {
 	query = strings.TrimSpace(query)
 	if query == "" {
@@ -676,6 +701,8 @@ func slashArgPlaceholder(name string) string {
 		return "<url>"
 	case "theme":
 		return "<name>"
+	case "player":
+		return "<name>"
 	}
 	return ""
 }
@@ -698,7 +725,8 @@ func (m *Model) ghostSuggestions() []string {
 
 	if isSlash && args == "" {
 		if ph := slashArgPlaceholder(cmd); ph != "" {
-			if !m.Autocomplete.ThemeMode || slashCmdLower(cmd) == "theme" {
+			if (!m.Autocomplete.ThemeMode || slashCmdLower(cmd) == "theme") &&
+				(!m.Autocomplete.PlayerMode || slashCmdLower(cmd) == "player") {
 				if strings.HasSuffix(value, " ") {
 					return []string{value + ph}
 				}
@@ -707,7 +735,7 @@ func (m *Model) ghostSuggestions() []string {
 		}
 	}
 
-	if m.Autocomplete.ThemeMode || !m.Autocomplete.Visible {
+	if m.Autocomplete.ThemeMode || m.Autocomplete.PlayerMode || !m.Autocomplete.Visible {
 		return nil
 	}
 
@@ -753,6 +781,19 @@ func (m *Model) updateAutocompleteFilter() {
 		return
 	}
 
+	if m.Autocomplete.PlayerMode {
+		cmd, args, isSlash := slash.ParseCommand(currentValue)
+		if !isSlash || slashCmdLower(cmd) != "player" {
+			m.Autocomplete.Hide()
+			m.syncNativeGhost()
+			return
+		}
+
+		m.Autocomplete.UpdateFilteredPlayers(args, m.configuredPlayer())
+		m.syncNativeGhost()
+		return
+	}
+
 	if currentValue == "" || !strings.HasPrefix(currentValue, "/") {
 		m.Autocomplete.Hide()
 		m.syncNativeGhost()
@@ -765,6 +806,12 @@ func (m *Model) updateAutocompleteFilter() {
 		if lower == "theme" {
 			m.Autocomplete.Hide()
 			m.Autocomplete.ShowThemes("")
+			m.updateAutocompleteFilter()
+			return
+		}
+		if lower == "player" {
+			m.Autocomplete.Hide()
+			m.Autocomplete.ShowPlayers("", m.configuredPlayer())
 			m.updateAutocompleteFilter()
 			return
 		}
@@ -796,6 +843,17 @@ func (m *Model) completeAutocomplete() {
 			m.Input.CursorEnd()
 			m.Autocomplete.Hide()
 			m.Autocomplete.HideThemeMode()
+		}
+		return
+	}
+
+	if m.Autocomplete.PlayerMode {
+		playerName := m.Autocomplete.SelectedPlayer()
+		if playerName != "" {
+			m.Input.SetValue("/player " + playerName)
+			m.Input.CursorEnd()
+			m.Autocomplete.Hide()
+			m.Autocomplete.HidePlayerMode()
 		}
 		return
 	}

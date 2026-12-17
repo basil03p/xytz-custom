@@ -261,3 +261,39 @@ func TestVideoListCtrlSWithPlaylistURL(t *testing.T) {
 		t.Fatalf("SaveForLaterMsg.URL = %q, want single video URL, not playlist URL", got.URL)
 	}
 }
+
+func TestVideoListWReturnsOpenPlayerPickerMsg(t *testing.T) {
+	setupModelTestEnv(t)
+
+	m := NewModel(testAppCtx(t))
+	m.SetItems([]types.VideoItem{{ID: "abc123", VideoTitle: "Video A"}})
+	m.List.Select(0)
+
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'w'})
+	msg := cmdMsg(t, cmd)
+	got, ok := msg.(types.OpenPlayerPickerMsg)
+	if !ok {
+		t.Fatalf("cmd msg type = %T, want types.OpenPlayerPickerMsg", msg)
+	}
+	if got.SelectedVideo.ID != "abc123" || got.Origin != types.StateVideoList {
+		t.Fatalf("OpenPlayerPickerMsg = %+v, want Video ID abc123 and Origin StateVideoList", got)
+	}
+}
+
+func TestVideoListWWhileFilteringDoesNothing(t *testing.T) {
+	setupModelTestEnv(t)
+
+	m := NewModel(testAppCtx(t))
+	m.SetItems([]types.VideoItem{{ID: "abc123", VideoTitle: "Video A"}})
+	m.List.SetFilterState(list.Filtering)
+	m.List.FilterInput.SetValue("vid")
+	m.List.Select(0)
+
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'w'})
+	if cmd == nil {
+		return
+	}
+	if _, ok := cmd().(types.OpenPlayerPickerMsg); ok {
+		t.Fatal("did not expect types.OpenPlayerPickerMsg while filtering")
+	}
+}

@@ -32,19 +32,22 @@ func DefaultSlashKeyMap() SlashKeyMap {
 }
 
 type Model struct {
-	Visible        bool
-	Filtered       []MatchResult
-	SelectedIdx    int
-	Query          string
-	Keys           SlashKeyMap
-	Width          int
-	MaxHeight      int
-	MaxThemeHeight int
-	MaxCmdWidth    int
-	ThemeMode      bool
-	ThemeQuery     string
-	FilteredThemes []ThemeMatchResult
-	styles         styles.Styles
+	Visible         bool
+	Filtered        []MatchResult
+	SelectedIdx     int
+	Query           string
+	Keys            SlashKeyMap
+	Width           int
+	MaxHeight       int
+	MaxThemeHeight  int
+	MaxCmdWidth     int
+	ThemeMode       bool
+	ThemeQuery      string
+	FilteredThemes  []ThemeMatchResult
+	PlayerMode      bool
+	PlayerQuery     string
+	FilteredPlayers []PlayerMatchResult
+	styles          styles.Styles
 }
 
 func NewModel(st styles.Styles) Model {
@@ -110,9 +113,13 @@ func (m *Model) Hide() {
 	m.ThemeMode = false
 	m.ThemeQuery = ""
 	m.FilteredThemes = []ThemeMatchResult{}
+	m.PlayerMode = false
+	m.PlayerQuery = ""
+	m.FilteredPlayers = []PlayerMatchResult{}
 }
 
 func (m *Model) ShowThemes(query string) {
+	m.PlayerMode = false
 	m.ThemeMode = true
 	m.Visible = true
 	m.ThemeQuery = query
@@ -124,6 +131,21 @@ func (m *Model) HideThemeMode() {
 	m.ThemeMode = false
 	m.ThemeQuery = ""
 	m.FilteredThemes = []ThemeMatchResult{}
+}
+
+func (m *Model) ShowPlayers(query string, configured string) {
+	m.ThemeMode = false
+	m.PlayerMode = true
+	m.Visible = true
+	m.PlayerQuery = query
+	m.FilteredPlayers = FuzzyMatchPlayers(query, configured)
+	m.SelectedIdx = 0
+}
+
+func (m *Model) HidePlayerMode() {
+	m.PlayerMode = false
+	m.PlayerQuery = ""
+	m.FilteredPlayers = []PlayerMatchResult{}
 }
 
 func (m *Model) Toggle(query string) {
@@ -157,6 +179,13 @@ func (m *Model) SelectedTheme() string {
 	return ""
 }
 
+func (m *Model) SelectedPlayer() string {
+	if m.SelectedIdx >= 0 && m.SelectedIdx < len(m.FilteredPlayers) {
+		return m.FilteredPlayers[m.SelectedIdx].Info.Command
+	}
+	return ""
+}
+
 func (m *Model) UpdateFilteredThemes(query string) {
 	if query == m.ThemeQuery && len(m.FilteredThemes) > 0 {
 		if m.SelectedIdx >= len(m.FilteredThemes) {
@@ -170,6 +199,19 @@ func (m *Model) UpdateFilteredThemes(query string) {
 	m.SelectedIdx = 0
 }
 
+func (m *Model) UpdateFilteredPlayers(query string, configured string) {
+	if query == m.PlayerQuery && len(m.FilteredPlayers) > 0 {
+		if m.SelectedIdx >= len(m.FilteredPlayers) {
+			m.SelectedIdx = max(0, len(m.FilteredPlayers)-1)
+		}
+		return
+	}
+
+	m.PlayerQuery = query
+	m.FilteredPlayers = FuzzyMatchPlayers(query, configured)
+	m.SelectedIdx = 0
+}
+
 func (m *Model) Next() {
 	if m.ThemeMode {
 		if len(m.FilteredThemes) == 0 {
@@ -177,6 +219,17 @@ func (m *Model) Next() {
 		}
 		m.SelectedIdx++
 		if m.SelectedIdx >= len(m.FilteredThemes) {
+			m.SelectedIdx = 0
+		}
+		return
+	}
+
+	if m.PlayerMode {
+		if len(m.FilteredPlayers) == 0 {
+			return
+		}
+		m.SelectedIdx++
+		if m.SelectedIdx >= len(m.FilteredPlayers) {
 			m.SelectedIdx = 0
 		}
 		return
@@ -200,6 +253,17 @@ func (m *Model) Prev() {
 		m.SelectedIdx--
 		if m.SelectedIdx < 0 {
 			m.SelectedIdx = len(m.FilteredThemes) - 1
+		}
+		return
+	}
+
+	if m.PlayerMode {
+		if len(m.FilteredPlayers) == 0 {
+			return
+		}
+		m.SelectedIdx--
+		if m.SelectedIdx < 0 {
+			m.SelectedIdx = len(m.FilteredPlayers) - 1
 		}
 		return
 	}
@@ -247,6 +311,10 @@ func (m *Model) View() string {
 
 	if m.ThemeMode {
 		return m.viewThemes()
+	}
+
+	if m.PlayerMode {
+		return m.viewPlayers()
 	}
 
 	if len(m.Filtered) == 0 {
@@ -306,6 +374,39 @@ func (m *Model) viewThemes() string {
 			itemStyle = m.styles.AutocompleteSelected.Render(themeText)
 		} else {
 			itemStyle = m.styles.AutocompleteItem.Render(themeText)
+		}
+
+		b.WriteString(itemStyle)
+		if i < numItems-1 {
+			b.WriteString("\n")
+		}
+	}
+
+	return b.String()
+}
+
+func (m *Model) viewPlayers() string {
+	if len(m.FilteredPlayers) == 0 {
+		return ""
+	}
+
+	var b strings.Builder
+
+	numItems := min(len(m.FilteredPlayers), max(m.MaxThemeHeight, len(m.FilteredPlayers)))
+	for i := range numItems {
+		result := m.FilteredPlayers[i]
+		isSelected := i == m.SelectedIdx
+		status := "[not found]"
+		if result.Info.Available {
+			status = "[installed]"
+		}
+		playerText := result.Info.Command + "  " + status + " — " + result.Info.Description
+
+		var itemStyle string
+		if isSelected {
+			itemStyle = m.styles.AutocompleteSelected.Render(playerText)
+		} else {
+			itemStyle = m.styles.AutocompleteItem.Render(playerText)
 		}
 
 		b.WriteString(itemStyle)

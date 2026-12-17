@@ -289,12 +289,7 @@ func (c *Config) validate() error {
 	}
 
 	if c.Player != "" {
-		c.Player = strings.ToLower(c.Player)
-		switch c.Player {
-		case "mpv", "ffplay":
-		default:
-			return fmt.Errorf("player must be one of: mpv, ffplay")
-		}
+		c.Player = normalizePlayerConfig(c.Player)
 	}
 
 	if c.JSRuntime != "" {
@@ -306,4 +301,14 @@ func (c *Config) validate() error {
 	}
 
 	return nil
+}
+
+func normalizePlayerConfig(value string) string {
+	trimmed := strings.TrimSpace(value)
+	switch strings.ToLower(trimmed) {
+	case "mpv", "ffplay", "vlc", "iina", "celluloid", "smplayer", "mplayer", "mpc-hc", "mpc-be", "potplayer":
+		return strings.ToLower(trimmed)
+	default:
+		return trimmed
+	}
 }

@@ -11,14 +11,18 @@ import (
 )
 
 type Model struct {
-	ctx      *appctx.AppContext
-	URL      string
-	Video    types.VideoItem
-	SiteName string
+	ctx         *appctx.AppContext
+	URL         string
+	Video       types.VideoItem
+	SiteName    string
+	PlayerName  string
+	FormatLabel string
 }
 
 type StartedMsg struct {
 	SelectedVideo types.VideoItem
+	PlayerName    string
+	FormatLabel   string
 }
 
 type PlayURLResultMsg struct {
@@ -44,6 +48,20 @@ func (m Model) View() string {
 	var s strings.Builder
 
 	s.WriteString(m.ctx.Styles.SectionHeaderStyle.Render("Now Playing"))
+	if m.PlayerName != "" || m.FormatLabel != "" {
+		s.WriteString("\n")
+		if m.PlayerName != "" {
+			s.WriteString(m.ctx.Styles.MutedStyle.Render("Player: "))
+			s.WriteString(m.ctx.Styles.AccentPrimaryStyle.Render(m.PlayerName))
+		}
+		if m.FormatLabel != "" {
+			if m.PlayerName != "" {
+				s.WriteString(m.ctx.Styles.MutedStyle.Render("  •  "))
+			}
+			s.WriteString(m.ctx.Styles.MutedStyle.Render("Format: "))
+			s.WriteString(m.ctx.Styles.AccentPrimaryStyle.Render(m.FormatLabel))
+		}
+	}
 	if m.Video.ID != "" {
 		s.WriteString(
 			models.VideoInfoView(

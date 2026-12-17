@@ -9,6 +9,7 @@ import (
 	zone "github.com/lrstanley/bubblezone/v2"
 	"github.com/xdagiz/xytz/internal/downloader"
 	"github.com/xdagiz/xytz/internal/tui/keys"
+	"github.com/xdagiz/xytz/internal/tui/models/formatlist"
 	"github.com/xdagiz/xytz/internal/types"
 )
 
@@ -52,6 +53,8 @@ func (m *Model) View() tea.View {
 		content = m.spotifyDownloadWithThumbnailView()
 	case types.StateVideoPlaying:
 		content = m.player.View()
+	case types.StatePlayerPicker:
+		content = m.playerPicker.View()
 	}
 
 	isSpotifyDL := m.State == types.StateSpotifyDownload
@@ -69,6 +72,9 @@ func (m *Model) View() tea.View {
 		IsQueue:             (!isSpotifyDL && m.download.IsQueue) || (isSpotifyDL && m.spotifyDownload.IsQueue),
 		HasQueueError:       !isSpotifyDL && m.download.QueueError != "",
 		SelectedVideosCount: len(m.videolist.SelectedVideos),
+		IsQueueFormat:       m.formatlist.IsQueue,
+		IsCustomFormatTab:   m.formatlist.ActiveTab == formatlist.FormatTabCustom,
+		IsThumbnailTab:      m.formatlist.ActiveTab == formatlist.FormatTabThumbnail,
 	}
 
 	left := getStatusBarText(m, statusCfg)
@@ -256,6 +262,9 @@ type StatusBarConfig struct {
 	IsQueue             bool
 	HasQueueError       bool
 	SelectedVideosCount int
+	IsQueueFormat       bool
+	IsCustomFormatTab   bool
+	IsThumbnailTab      bool
 	ExtraHelp           string
 }
 
@@ -269,6 +278,9 @@ func getStatusBarText(m *Model, cfg StatusBarConfig) string {
 	keys.Keys.HasQueueError = cfg.HasQueueError
 	keys.Keys.SelectedVideosCount = cfg.SelectedVideosCount
 	keys.Keys.PauseSupported = downloader.PauseSupported()
+	keys.Keys.IsQueueFormat = cfg.IsQueueFormat
+	keys.Keys.IsCustomFormatTab = cfg.IsCustomFormatTab
+	keys.Keys.IsThumbnailTab = cfg.IsThumbnailTab
 
 	m.help.Styles.ShortKey = m.Ctx.Styles.HelpKeyStyle
 	m.help.Styles.ShortDesc = m.Ctx.Styles.MutedStyle

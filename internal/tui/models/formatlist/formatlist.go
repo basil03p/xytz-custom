@@ -170,6 +170,11 @@ func (m Model) View() string {
 	s.WriteString(container.Render(m.renderTabs()))
 	s.WriteRune('\n')
 
+	if !m.IsQueue && m.ActiveTab != FormatTabThumbnail {
+		s.WriteString(container.Render(m.renderActionBar()))
+		s.WriteRune('\n')
+	}
+
 	if m.ActiveTab == FormatTabCustom {
 		s.WriteString(m.ctx.Styles.CustomFormatContainerStyle.Render(m.ctx.Styles.FormatCustomInputStyle.Render(m.CustomInput.View())))
 		s.WriteRune('\n')
@@ -207,11 +212,36 @@ func (m Model) renderTabs() string {
 	return tabBar.String()
 }
 
+func (m Model) activePlayerName() string {
+	if m.ctx != nil && m.ctx.Config != nil && strings.TrimSpace(m.ctx.Config.Player) != "" {
+		return strings.TrimSpace(m.ctx.Config.Player)
+	}
+	return "mpv"
+}
+
+func (m Model) renderActionBar() string {
+	watchKey := "p"
+	playerKey := "w"
+	if m.ActiveTab == FormatTabCustom {
+		watchKey = "alt+p"
+		playerKey = "alt+w"
+	}
+
+	dlBtn := zone.Mark(m.prefix+"action_download", m.ctx.Styles.AccentPrimaryStyle.Render("[↵] Download"))
+	watchBtn := zone.Mark(m.prefix+"action_watch", lipgloss.NewStyle().Foreground(m.ctx.Styles.AccentSecondaryColor).Render(fmt.Sprintf("[%s] Watch (%s)", watchKey, m.activePlayerName())))
+	playerBtn := zone.Mark(m.prefix+"action_player", m.ctx.Styles.MutedStyle.Render(fmt.Sprintf("[%s] Choose player...", playerKey)))
+
+	return dlBtn + m.ctx.Styles.MutedStyle.Render("  •  ") + watchBtn + m.ctx.Styles.MutedStyle.Render("  •  ") + playerBtn
+}
+
 func (m Model) HandleResize(w, h int) Model {
 	m.Width = w
 	m.Height = h
 
-	baseReserved := 16
+	baseReserved := 18
+	if m.IsQueue {
+		baseReserved = 16
+	}
 	if m.IsQueue && len(m.QueueVideos) > 0 {
 		display := min(len(m.QueueVideos), 10)
 		queueLines := 3 + display
@@ -265,6 +295,18 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.MouseReleaseMsg:
 		if msg.Button == tea.MouseLeft {
+			if !m.IsQueue && m.ActiveTab != FormatTabThumbnail {
+				if zone.Get(m.prefix + "action_download").InBounds(msg) {
+					return m.confirmSelection()
+				}
+				if zone.Get(m.prefix + "action_watch").InBounds(msg) {
+					return m.handleWatch(false)
+				}
+				if zone.Get(m.prefix + "action_player").InBounds(msg) {
+					return m.handleWatch(true)
+				}
+			}
+
 			for i := range formatTabNames {
 				if zone.Get(m.prefix + "tab_" + strconv.Itoa(i)).InBounds(msg) {
 					if FormatTab(i) != m.ActiveTab {
@@ -312,6 +354,22 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 		case key.Matches(msg, keys.Keys.SaveForLater):
 			return m.handleSaveForLater()
+		}
+
+		if m.ActiveTab == FormatTabCustom {
+			switch {
+			case key.Matches(msg, keys.Keys.FormatPlayCustom):
+				return m.handleWatch(false)
+			case key.Matches(msg, keys.Keys.WatchWithCustom):
+				return m.handleWatch(true)
+			}
+		} else if !m.List.SettingFilter() {
+			switch {
+			case key.Matches(msg, keys.Keys.PlayVideo), key.Matches(msg, keys.Keys.FormatPlayCustom):
+				return m.handleWatch(false)
+			case key.Matches(msg, keys.Keys.WatchWith), key.Matches(msg, keys.Keys.WatchWithCustom):
+				return m.handleWatch(true)
+			}
 		}
 
 		switch msg.Code {
@@ -375,6 +433,82 @@ func (m Model) handleSaveForLater() (Model, tea.Cmd) {
 			FormatID: formatID,
 			IsAudio:  isAudio,
 			ABR:      abr,
+		}
+	}
+}
+
+func (m Model) selectedWatchFormat() (formatID, formatLabel string, formatHeight int, errMsg string) {
+	if m.IsQueue {
+		return "", "", 0, "Watching is only available for a single video"
+	}
+
+	if m.ActiveTab == FormatTabThumbnail {
+		return "", "", 0, "Switch to Video, Audio, or Custom tab to watch"
+	}
+
+	if m.ActiveTab == FormatTabCustom {
+		formatID = strings.TrimSpace(m.CustomInput.Value())
+		if formatID == "" {
+			return "", "", 0, "Enter a format id first"
+		}
+		return formatID, formatID, 0, ""
+	}
+
+	if len(m.List.Items()) == 0 {
+		return "", "", 0, "No format selected"
+	}
+
+	item := m.List.SelectedItem()
+	format, ok := item.(types.FormatItem)
+	if !ok || strings.TrimSpace(format.FormatValue) == "" {
+		return "", "", 0, "No format selected"
+	}
+
+	return format.FormatValue, format.FormatTitle, formatItemHeight(format), ""
+}
+
+func (m Model) handleWatch(choosePlayer bool) (Model, tea.Cmd) {
+	if m.ActiveTab != FormatTabCustom && m.List.FilterState() == list.Filtering {
+		return m, nil
+	}
+
+	formatID, formatLabel, formatHeight, errMsg := m.selectedWatchFormat()
+	if errMsg != "" {
+		return m, func() tea.Msg {
+			return types.ShowToastMsg{Message: errMsg}
+		}
+	}
+
+	videoURL := m.URL
+	if videoURL == "" && m.SelectedVideo.ID != "" {
+		videoURL = medialink.ResolveVideoItemURL(m.SelectedVideo)
+	}
+	if videoURL == "" {
+		return m, func() tea.Msg {
+			return types.ShowToastMsg{Message: "No video URL available"}
+		}
+	}
+
+	if choosePlayer {
+		return m, func() tea.Msg {
+			return types.OpenPlayerPickerMsg{
+				SelectedVideo: m.SelectedVideo,
+				URL:           videoURL,
+				FormatID:      formatID,
+				FormatLabel:   formatLabel,
+				FormatHeight:  formatHeight,
+				Origin:        types.StateFormatList,
+			}
+		}
+	}
+
+	return m, func() tea.Msg {
+		return types.PlayVideoMsg{
+			SelectedVideo: m.SelectedVideo,
+			URL:           videoURL,
+			FormatID:      formatID,
+			FormatLabel:   formatLabel,
+			FormatHeight:  formatHeight,
 		}
 	}
 }

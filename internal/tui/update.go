@@ -12,6 +12,7 @@ import (
 	"github.com/xdagiz/xytz/internal/config"
 	"github.com/xdagiz/xytz/internal/downloader"
 	"github.com/xdagiz/xytz/internal/medialink"
+	playerpkg "github.com/xdagiz/xytz/internal/player"
 	"github.com/xdagiz/xytz/internal/spotify"
 	"github.com/xdagiz/xytz/internal/theme"
 	"github.com/xdagiz/xytz/internal/tui/models/channellist"
@@ -248,9 +249,17 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case types.PlayVideoMsg:
 		return m.playVideo(msg)
 
+	case types.OpenPlayerPickerMsg:
+		return m.openPlayerPicker(msg)
+
+	case types.SetPlayerMsg:
+		return m.setPlayer(msg)
+
 	case player.StartedMsg:
 		m.transitionTo(types.StateVideoPlaying)
 		m.player.Video = msg.SelectedVideo
+		m.player.PlayerName = msg.PlayerName
+		m.player.FormatLabel = msg.FormatLabel
 		return m, nil
 
 	case player.PlayURLResultMsg:
@@ -287,6 +296,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.playlistOpts, cmd = m.playlistOpts.Update(msg)
 	case types.StateVideoPlaying:
 		m.player, cmd = m.player.Update(msg)
+	case types.StatePlayerPicker:
+		m.playerPicker, cmd = m.playerPicker.Update(msg)
 	}
 
 	return m, cmd
@@ -320,6 +331,7 @@ func (m *Model) resize(msg tea.WindowSizeMsg) tea.Cmd {
 	m.spotifyDownload = m.spotifyDownload.HandleResize(m.Width, contentH)
 	m.spotifyAlbumList = m.spotifyAlbumList.HandleResize(m.Width, contentH)
 	m.playlistOpts = m.playlistOpts.HandleResize(m.Width, contentH)
+	m.playerPicker = m.playerPicker.HandleResize(m.Width, contentH)
 	if m.thumbnail.Widget != nil {
 		cmd = tea.Batch(cmd, m.thumbnail.RefreshRenderCmd())
 	}
@@ -1403,7 +1415,9 @@ func (m *Model) goBack(from types.State, to types.State) tea.Cmd {
 		}
 
 	case types.StateVideoList:
-		if m.State == types.StateFormatList {
+		if m.State == types.StatePlayerPicker {
+			m.transitionTo(types.StateVideoList)
+		} else if m.State == types.StateFormatList {
 			m.transitionTo(types.StateVideoList)
 			m.formatlist.ErrMsg = ""
 			m.formatlist.List.ResetFilter()
@@ -1417,7 +1431,12 @@ func (m *Model) goBack(from types.State, to types.State) tea.Cmd {
 		}
 
 	case types.StateFormatList:
-		if m.State == types.StateDownload && (m.download.Completed || m.download.Cancelled) {
+		if m.State == types.StatePlayerPicker {
+			m.transitionTo(types.StateFormatList)
+			if m.formatlist.ActiveTab == formatlist.FormatTabCustom {
+				return textinput.Blink
+			}
+		} else if m.State == types.StateDownload && (m.download.Completed || m.download.Cancelled) {
 			m.transitionTo(types.StateFormatList)
 			m.formatlist.List.ResetSelected()
 			m.clearSelections()
@@ -1464,7 +1483,35 @@ func (m *Model) setTheme(msg search.SetThemeMsg) (tea.Model, tea.Cmd) {
 	m.Spinner.Style = m.Spinner.Style.Foreground(m.Ctx.Styles.AccentSecondaryColor)
 	m.Search.ErrMsg = ""
 
-	return m, func() tea.Msg {
+	return m, m.saveConfigFieldCmd("theme", func(diskCfg *config.Config) {
+		diskCfg.Theme = name
+	}, fmt.Sprintf("Theme set to %s", name))
+}
+
+func (m *Model) setPlayer(msg types.SetPlayerMsg) (tea.Model, tea.Cmd) {
+	name := strings.TrimSpace(msg.Name)
+	if name == "" {
+		return m, func() tea.Msg {
+			return types.ShowToastMsg{Message: "Player cannot be empty"}
+		}
+	}
+
+	if playerpkg.IsKnownPlayerName(name) {
+		name = strings.ToLower(name)
+	}
+
+	if m.Ctx != nil && m.Ctx.Config != nil {
+		m.Ctx.Config.Player = name
+	}
+	m.Search.ErrMsg = ""
+
+	return m, m.saveConfigFieldCmd("player", func(diskCfg *config.Config) {
+		diskCfg.Player = name
+	}, fmt.Sprintf("Default player set to %s", name))
+}
+
+func (m *Model) saveConfigFieldCmd(label string, mutate func(diskCfg *config.Config), successMsg string) tea.Cmd {
+	return func() tea.Msg {
 		if m.Ctx.ConfigPath == "" {
 			return types.ShowToastMsg{Message: "Failed to save config: resolved config path is empty"}
 		}
@@ -1474,16 +1521,17 @@ func (m *Model) setTheme(msg search.SetThemeMsg) (tea.Model, tea.Cmd) {
 			if os.IsNotExist(err) {
 				diskCfg = m.Ctx.Config
 			} else {
-				return types.ShowToastMsg{Message: fmt.Sprintf("Theme set to %s (not saved: config has errors)", name)}
+				return types.ShowToastMsg{Message: fmt.Sprintf("Updated %s (not saved: config has errors)", label)}
 			}
 		}
-		diskCfg.Theme = name
+
+		mutate(diskCfg)
 
 		if err := diskCfg.SaveToPath(m.Ctx.ConfigPath); err != nil {
 			return types.ShowToastMsg{Message: fmt.Sprintf("Failed to save config: %v", err)}
 		}
 
-		return types.ShowToastMsg{Message: fmt.Sprintf("Theme set to %s", name)}
+		return types.ShowToastMsg{Message: successMsg}
 	}
 }
 
@@ -1593,8 +1641,26 @@ func (m *Model) applyVideoInfo(msg types.VideoInfoFetchedMsg) (tea.Model, tea.Cm
 	return m, cmd
 }
 
+func (m *Model) openPlayerPicker(msg types.OpenPlayerPickerMsg) (tea.Model, tea.Cmd) {
+	if msg.Origin == "" {
+		msg.Origin = m.State
+	}
+	m.playerPicker.Open(msg)
+	m.playerPicker = m.playerPicker.HandleResize(m.Width, max(m.Height-1, 1))
+	m.transitionTo(types.StatePlayerPicker)
+	return m, textinput.Blink
+}
+
 func (m *Model) playVideo(msg types.PlayVideoMsg) (tea.Model, tea.Cmd) {
 	if msg.ErrMsg != "" {
+		if m.State == types.StatePlayerPicker {
+			m.playbackOrigin = ""
+			m.ErrMsg = ""
+			return m, func() tea.Msg {
+				return types.ShowToastMsg{Message: msg.ErrMsg, Duration: 6}
+			}
+		}
+
 		target := m.playbackBackTarget()
 		m.playbackOrigin = ""
 		if m.State != target {
@@ -1619,13 +1685,38 @@ func (m *Model) playVideo(msg types.PlayVideoMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	videoURL := strings.TrimSpace(msg.URL)
+	if videoURL == "" {
+		videoURL = medialink.ResolveVideoItemURL(msg.SelectedVideo)
+	}
+
 	m.player.Video = msg.SelectedVideo
-	m.player.URL = medialink.ResolveVideoItemURL(msg.SelectedVideo)
-	m.player.SiteName = medialink.GetSiteNameFromURL(m.player.URL)
-	playFormat := m.Ctx.Config.GetDefaultFormat()
-	m.playbackOrigin = types.StateVideoList
+	m.player.URL = videoURL
+	m.player.SiteName = medialink.GetSiteNameFromURL(videoURL)
+
+	playFormat := strings.TrimSpace(msg.FormatID)
+	if playFormat == "" {
+		playFormat = m.Ctx.Config.GetDefaultFormat()
+	}
+
+	formatLabel := strings.TrimSpace(msg.FormatLabel)
+	if formatLabel == "" {
+		formatLabel = playFormat
+	}
+
+	playerChoice := strings.TrimSpace(msg.Player)
+	if playerChoice == "" {
+		playerChoice = m.Ctx.Config.Player
+	}
+
+	if m.State == types.StatePlayerPicker {
+		m.playbackOrigin = m.playerPicker.Origin
+	} else if m.State != types.StateVideoPlaying && m.State != types.StateLoading {
+		m.playbackOrigin = m.State
+	}
+
 	if m.Ctx != nil && m.Ctx.PlayerManager != nil {
-		return m, m.playURLCmd(m.player.URL, playFormat, m.Ctx.Config.Player, msg.SelectedVideo)
+		return m, m.playURLCmd(m.player.URL, playFormat, formatLabel, msg.FormatHeight, playerChoice, msg.SelectedVideo)
 	}
 
 	m.ErrMsg = "Player not available"
@@ -1666,7 +1757,7 @@ func (m *Model) applyPlayURLResult(msg player.PlayURLResultMsg) (tea.Model, tea.
 	m.transitionTo(types.StateVideoPlaying)
 
 	playFormat := m.Ctx.Config.GetDefaultFormat()
-	return m, m.playURLCmd(m.player.URL, playFormat, m.Ctx.Config.Player, msg.SelectedVideo)
+	return m, m.playURLCmd(m.player.URL, playFormat, playFormat, 0, m.Ctx.Config.Player, msg.SelectedVideo)
 }
 
 func (m *Model) onKeyPress(msg tea.KeyPressMsg) tea.Cmd {
@@ -1861,6 +1952,10 @@ func (m *Model) onKeyPress(msg tea.KeyPressMsg) tea.Cmd {
 
 			return nil
 		}
+
+	case types.StatePlayerPicker:
+		m.playerPicker, cmd = m.playerPicker.Update(msg)
+		return cmd
 	}
 
 	return cmd
@@ -2080,9 +2175,15 @@ func (m *Model) startDownloadCmd(req types.DownloadRequest) tea.Cmd {
 	})
 }
 
-func (m *Model) playURLCmd(url, ytdlFormat, backendPreference string, video types.VideoItem) tea.Cmd {
+func (m *Model) playURLCmd(url, ytdlFormat, formatLabel string, formatHeight int, backendPreference string, video types.VideoItem) tea.Cmd {
 	return func() tea.Msg {
-		res := m.Ctx.PlayerManager.Start(url, ytdlFormat, backendPreference, video, func(v types.VideoItem, u string, exitErr error) {
+		opts := playerpkg.PlayOptions{
+			Config:             m.Ctx.Config,
+			CookiesFromBrowser: m.Search.CookiesFromBrowser,
+			Cookies:            m.Search.Cookies,
+			FormatHeight:       formatHeight,
+		}
+		res := m.Ctx.PlayerManager.StartWithOptions(url, ytdlFormat, backendPreference, video, opts, func(v types.VideoItem, u string, exitErr error) {
 			if m.Program == nil {
 				return
 			}
@@ -2097,6 +2198,15 @@ func (m *Model) playURLCmd(url, ytdlFormat, backendPreference string, video type
 			return types.PlayVideoMsg{ErrMsg: res.ErrMsg}
 		}
 
-		return player.StartedMsg{SelectedVideo: video}
+		playerName := res.ResolvedPlayer
+		if playerName == "" {
+			playerName = backendPreference
+		}
+
+		return player.StartedMsg{
+			SelectedVideo: video,
+			PlayerName:    playerName,
+			FormatLabel:   formatLabel,
+		}
 	}
 }

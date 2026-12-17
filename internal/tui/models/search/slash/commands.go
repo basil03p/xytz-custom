@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/sahilm/fuzzy"
+	"github.com/xdagiz/xytz/internal/player"
 	"github.com/xdagiz/xytz/internal/theme"
 )
 
@@ -38,6 +39,11 @@ var AllCommands = []Command{
 		Name:        "play",
 		Description: "Play a video with url",
 		Usage:       "/play <url>",
+	},
+	{
+		Name:        "player",
+		Description: "Set default video player (mpv, vlc, ffplay, or custom)",
+		Usage:       "/player <name>",
 	},
 	{
 		Name:        "resume",
@@ -158,6 +164,55 @@ func FuzzyMatchThemes(query string) []ThemeMatchResult {
 			if strings.Contains(strings.ToLower(t), strings.ToLower(query)) {
 				results = append(results, ThemeMatchResult{
 					Name:  knownThemes[i],
+					Score: 500,
+				})
+			}
+		}
+	}
+
+	return results
+}
+
+type PlayerMatchResult struct {
+	Info  player.PlayerInfo
+	Score float64
+}
+
+func FuzzyMatchPlayers(query string, configured string) []PlayerMatchResult {
+	players := player.DiscoverPlayers(configured)
+	query = strings.TrimSpace(query)
+
+	if query == "" {
+		results := make([]PlayerMatchResult, len(players))
+		for i, p := range players {
+			results[i] = PlayerMatchResult{Info: p, Score: 1000}
+		}
+		return results
+	}
+
+	patterns := make([]string, len(players))
+	for i, p := range players {
+		patterns[i] = p.Name + " " + p.DisplayName
+	}
+
+	matches := fuzzy.Find(query, patterns)
+
+	var results []PlayerMatchResult
+	for _, match := range matches {
+		if match.Score > 0 {
+			results = append(results, PlayerMatchResult{
+				Info:  players[match.Index],
+				Score: float64(match.Score),
+			})
+		}
+	}
+
+	if len(results) == 0 {
+		lowerQ := strings.ToLower(query)
+		for _, p := range players {
+			if strings.Contains(strings.ToLower(p.Name), lowerQ) || strings.Contains(strings.ToLower(p.DisplayName), lowerQ) {
+				results = append(results, PlayerMatchResult{
+					Info:  p,
 					Score: 500,
 				})
 			}
